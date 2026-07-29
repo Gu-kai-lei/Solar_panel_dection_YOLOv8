@@ -1,3 +1,7 @@
+# Historical full training-environment snapshot.
+# Install a CUDA-compatible PyTorch build and the OpenMMLab stack with
+# OpenMIM; this file documents versions rather than guaranteeing one-command
+# installation on every platform.
 torch==2.0.0
 torchvision==0.15.0
 mmengine==0.10.7

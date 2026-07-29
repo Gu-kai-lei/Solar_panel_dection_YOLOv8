@@ -1,4 +1,8 @@
-"""MMYOLO YOLOv8-s test config for solar-panel detection."""
+"""MMYOLO YOLOv8-s test config for solar-panel detection.
+
+Copy this file beside the fine-tuning config in MMYOLO's `configs/yolov8/`
+directory and update the local dataset path before testing.
+"""
 
 _base_ = "./dji_yolov8_s_solar_panel_finetune.py"
 

@@ -1,11 +1,15 @@
 """MMYOLO YOLOv8-s fine-tuning config for solar-panel detection.
 
 Copy this file into `mmyolo/configs/yolov8/` before running training.
-Set `data_root` and `load_from` to local paths in your environment.
+Copy this file next to MMYOLO's official YOLOv8 config, then set
+`data_root` and `load_from` to local paths in your environment. Run
+`tools/misc/print_config.py` before training to verify the resolved config.
 """
 
 _base_ = "./yolov8_s_syncbn_fast_8xb16-500e_coco.py"
 
+# Required local placeholder. Keep the trailing slash because evaluator paths
+# below are assembled by string concatenation.
 data_root = "D:/path/to/solar_panel_dataset/"
 train_ann_file = "annotations/train_coco.json"
 train_data_prefix = "train/images/"
@@ -32,6 +36,7 @@ max_epochs = 30
 val_interval = 1
 base_lr = 0.0002
 
+# Trusted collaborative baseline used to initialize the fine-tune.
 load_from = "checkpoints/solar_colleague.pth"
 work_dir = "./work_dirs/dji_yolov8_s_solar_panel_finetune"
 

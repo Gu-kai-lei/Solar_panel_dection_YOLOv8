@@ -1,5 +1,9 @@
 # Model Evaluation Summary
 
+> Evaluation boundary: the rows below come from different data sources and
+> splits. They document observed behavior but are not a controlled, same-split
+> model comparison.
+
 ## Task
 
 Detect solar panels in RGB aerial or inspection images using YOLOv8-s based on MMYOLO.
@@ -23,6 +27,8 @@ Reason:
 | Fine-tuned model on another external test split | 0.011 | 0.092 | 0.000 | Poor generalization |
 | Fine-tuned model on another external valid split | 0.039 | 0.065 | 0.051 | Poor generalization |
 
+Machine-readable copy: [`metrics.csv`](metrics.csv).
+
 ## Interpretation
 
 The project shows that a good mAP on one dataset is not enough. Solar-panel detection is sensitive to:
@@ -42,3 +48,15 @@ Use the main checkpoint as the stable baseline. Before formal deployment:
 2. Review false positives and false negatives visually.
 3. Avoid mixing datasets with incompatible labels.
 4. Compare FP32 and quantized model outputs after DJI platform quantization.
+
+## Reproducibility Status
+
+- Public configuration and utility scripts: available.
+- Historical environment versions: recorded.
+- Private model weights and datasets: not published.
+- Per-image prediction files: not published.
+- Independent recomputation of the historical metrics from this public repository alone: not possible.
+
+The strongest checkpoint was supplied by a project collaborator. Repository
+contributions focus on evaluation, small-dataset adaptation, data conversion,
+badcase analysis, configuration management, and DJI delivery preparation.

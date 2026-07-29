@@ -1,273 +1,157 @@
-# Solar Panel Detection with YOLOv8 and MMYOLO
+<div align="center">
 
-[中文](#中文版本) | [English](#english-version)
+# Solar Panel Detection with YOLOv8 + MMYOLO
 
----
+### 面向无人机可见光影像的太阳能板检测、跨场景评估与 DJI 量化交付实践
 
-## 中文版本
+[![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![MMYOLO](https://img.shields.io/badge/MMYOLO-0.6.0-0B7285)](https://github.com/open-mmlab/mmyolo)
+[![Model](https://img.shields.io/badge/model-YOLOv8--s-7C3AED)](configs/dji_yolov8_s_solar_panel_finetune.py)
+[![Task](https://img.shields.io/badge/task-UAV%20object%20detection-2563EB)](#项目定位)
+[![Quality checks](https://github.com/Gu-kai-lei/Solar_panel_detection_YOLOv8/actions/workflows/quality.yml/badge.svg)](https://github.com/Gu-kai-lei/Solar_panel_detection_YOLOv8/actions/workflows/quality.yml)
 
-本项目是一个面向无人机航拍场景的太阳能板目标检测实习项目。项目基于 MMYOLO / YOLOv8 完成数据集转换、模型训练与微调、验证测试、badcase 分析。
+[中文](#中文说明) · [English overview](#english-overview)
 
-> 说明：本仓库只公开项目代码、配置模板和实验报告，不包含私有数据集、模型权重、量化标定图片或内部文档。
+</div>
 
-### 项目目标
+![跨数据集实验结果概览](assets/metrics_overview.svg)
 
-- 使用 YOLOv8 检测航拍图像中的太阳能板区域。
-- 将 Roboflow YOLOv8 格式数据转换为 MMYOLO 可用的 COCO 格式。
-- 基于已有 YOLOv8-s 检测模型进行评估和小数据集适配实验。
-- 记录 mAP、mAP50、mAP75、误检、漏检和 badcase 原因。
-- 整理 DJI 开发者平台量化所需文件清单和参数。
+## 中文说明
+
+### 项目定位
+
+本项目来自无人机巡检实习中的太阳能板检测任务，目标不只是训练一个检测器，而是形成一条可以复核的工程流程：
+
+- 将 Roboflow/YOLOv8 标注可靠地转换为 MMYOLO 使用的 COCO 格式；
+- 基于 YOLOv8-s 完成单类别太阳能板检测、微调与验证；
+- 在固定测试集和外部场景上分别评估，定位跨来源数据的泛化问题；
+- 自动整理误检、漏检和重复框，辅助 badcase 复核；
+- 为 DJI 平台量化准备类别、输入尺寸、NMS 参数和配置快照。
+
+仓库只公开代码、配置模板和实验结论，不包含私有影像、模型权重、标注文件、量化图片或内部文档。
+
+### 关键结果
+
+| 模型与评估场景 | mAP50-95 | mAP50 | mAP75 | 结论 |
+| --- | ---: | ---: | ---: | --- |
+| 主模型 / 固定测试集 | **约 0.977** | **1.000** | 约 0.989 | 当前最稳定的项目基线 |
+| 小数据集微调模型 / 对应 test | 0.285 | 0.663 | 0.229 | 对该小数据集有适配收益 |
+| 小数据集微调模型 / 新外部 test | 0.011 | 0.092 | 0.000 | 跨场景泛化明显不足 |
+| 小数据集微调模型 / 新外部 valid | 0.039 | 0.065 | 0.051 | 数据风格与标注口径存在偏移 |
+
+> 这些数值来自不同数据划分，不能作为严格的同测试集模型排名。主模型权重由项目协作方提供；本仓库没有将其训练过程描述为个人独立完成。公开结论重点是评估、适配、badcase 分析和工程交付。
+
+完整口径见 [实验结果说明](reports/model_evaluation_summary.md) 与 [模型卡](docs/model_card.md)。
+
+### 技术流程
+
+```mermaid
+flowchart LR
+    A["UAV RGB images<br/>YOLO annotations"] --> B["Dataset audit"]
+    B --> C["YOLO to COCO conversion"]
+    C --> D["COCO integrity validation"]
+    D --> E["YOLOv8-s / MMYOLO"]
+    E --> F["Fixed-split evaluation"]
+    E --> G["External-scene evaluation"]
+    F --> H["FP / FN / duplicate analysis"]
+    G --> H
+    H --> I["DJI quantization handoff"]
+```
+
+### 工程亮点
+
+- 数据转换不是简单改扩展名：脚本会解析标准 `data.yaml`、检查类别编号、归一化坐标和异常标注，并输出每个 split 的统计。
+- 新增 COCO 完整性校验：检查 ID 唯一性、图片与标注引用、类别引用、边界框面积及越界情况。
+- 将固定测试集和外部测试集分开报告，避免用不同验证集的 mAP 制造虚假的直接提升。
+- badcase 工具兼容字典和 MMEngine/MMDetection 数据对象，自动统计 FP、FN 和最高误检置信度。
+- 轻量 CI 不安装完整 CUDA 训练栈，仍会执行语法检查、单元测试和 JSON 校验。
+- DJI 量化配置明确区分 2K 与 4K 模型宽度约束，不公开权重和标定图片。
 
 ### 仓库结构
 
 ```text
 .
-├── configs/                 # MMYOLO 配置模板
-├── scripts/                 # 数据转换与 badcase 分析脚本
-├── reports/                 # 实验记录和结果分析
-├── docs/                    # DJI 量化交付说明
-├── assets/                  # 预留示例图片位置，不存放私有数据
-├── requirements.txt
-└── README.md
+├── .github/workflows/quality.yml      # 轻量自动质量检查
+├── assets/metrics_overview.svg        # 不含私有影像的成果图
+├── configs/
+│   ├── algorithm_params.json          # 类别、输入尺寸与检测后处理参数
+│   ├── dji_yolov8_s_*_finetune.py     # MMYOLO 微调配置
+│   └── dji_yolov8_s_*_test.py         # MMYOLO 测试配置
+├── docs/                              # 工作流、模型卡和 DJI 交付说明
+├── reports/                           # 指标口径与 badcase 结论
+├── scripts/
+│   ├── yolo_to_coco.py                # YOLO → COCO
+│   ├── validate_coco.py               # COCO 完整性检查
+│   └── make_badcase_notes_from_pkl.py # FP/FN 复核表生成
+├── tests/                             # 合成数据单元测试
+├── requirements.txt                   # 历史完整实验环境快照
+└── requirements-dev.txt               # 数据工具与测试的轻量依赖
 ```
 
-### 环境
+### 快速开始
 
-本项目实验环境：
-
-```text
-Windows 10/11
-Python 3.8
-PyTorch 2.0.0
-TorchVision 0.15.0
-MMEngine 0.10.7
-MMDetection 3.3.0
-MMCV 2.0.0
-MMYOLO 0.6.0
-GPU: NVIDIA RTX 4070 Laptop GPU
-```
-
-### 数据格式
-
-原始数据采用 Roboflow 导出的 YOLOv8 格式：
-
-```text
-dataset/
-├── data.yaml
-├── train/
-│   ├── images/
-│   └── labels/
-├── valid/
-│   ├── images/
-│   └── labels/
-└── test/
-    ├── images/
-    └── labels/
-```
-
-通过 `scripts/yolo_to_coco.py` 转换为 COCO：
+#### 1. 运行数据工具
 
 ```powershell
-python scripts/yolo_to_coco.py --root D:\path\to\dataset
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
 ```
 
-生成：
-
-```text
-dataset/annotations/train_coco.json
-dataset/annotations/valid_coco.json
-dataset/annotations/test_coco.json
-```
-
-### 训练示例
-
-在 MMYOLO 根目录中运行：
+将 Roboflow/YOLOv8 数据转换为 COCO：
 
 ```powershell
-conda run --live-stream -n dji-mmyolo python tools\train.py ^
-  configs\yolov8\dji_yolov8_s_solar_panel_finetune.py ^
+python scripts\yolo_to_coco.py `
+  --root D:\path\to\solar_panel_dataset `
+  --splits train valid test `
+  --strict
+```
+
+验证生成的标注：
+
+```powershell
+python scripts\validate_coco.py `
+  D:\path\to\solar_panel_dataset\annotations\train_coco.json `
+  D:\path\to\solar_panel_dataset\annotations\valid_coco.json `
+  D:\path\to\solar_panel_dataset\annotations\test_coco.json
+```
+
+#### 2. 准备 MMYOLO
+
+完整训练依赖对 CUDA 和 OpenMMLab 版本较敏感。`requirements.txt` 记录历史环境，建议按照 [MMYOLO v0.6.0 安装文档](https://github.com/open-mmlab/mmyolo/tree/v0.6.0) 使用 OpenMIM 安装匹配版本。
+
+配置文件使用 MMYOLO 官方 YOLOv8-s 配置作为相对基类，因此先复制到 MMYOLO 的 `configs/yolov8/`：
+
+```powershell
+Copy-Item .\configs\dji_yolov8_s_solar_panel_*.py D:\mmyolo_dji\configs\yolov8\
+```
+
+在复制后的配置中设置 `data_root` 和 `load_from`，再运行：
+
+```powershell
+Set-Location D:\mmyolo_dji
+conda run --live-stream -n dji-mmyolo python tools\train.py `
+  configs\yolov8\dji_yolov8_s_solar_panel_finetune.py `
   --work-dir work_dirs\dji_yolov8_s_solar_panel_finetune
 ```
 
-### 测试示例
+测试、可视化和 badcase 分析的完整命令见 [复现工作流](docs/workflow.md)。
 
-```powershell
-conda run --live-stream -n dji-mmyolo python tools\test.py ^
-  configs\yolov8\dji_yolov8_s_solar_panel_test.py ^
-  checkpoints\solar_colleague.pth ^
-  --work-dir work_dirs\test_solar_panel ^
-  --show-dir work_dirs\test_solar_panel\pred_vis
-```
+### DJI 量化交付边界
 
-### 主要实验结论
+当前公开配置对应可见光、2K、`widen_factor=0.5` 的 YOLOv8-s 单类别模型。DJI 交付包通常包含权重、500–1000 张代表性标定图片、类别文件、检测参数和训练配置快照；这些私有材料不进入本仓库。详见 [DJI 量化说明](docs/dji_quantization_package.md)。
 
-当前最稳定的主模型是同事提供的太阳能板检测模型，并在固定测试集上取得较高精度。后续小数据集微调能够在对应小数据集上提升指标，但跨新场景泛化能力不足。
+### 已知限制
 
-简要结果：
+- 原始数据、标注、权重和逐图预测未公开，因此仓库不能独立复算历史 mAP。
+- 三组主要结果来自不同评估集，只能用于说明稳定性与域偏移，不能直接当作同集消融实验。
+- 主模型是协作方提供的项目基线，个人工作集中在评估、微调、数据转换、badcase 和量化交付。
+- DJI 端量化后仍应进行 FP32 与量化模型的一致性验证。
 
-| 模型/测试集 | mAP | mAP50 | 结论 |
-| --- | ---: | ---: | --- |
-| 主模型固定测试集 | 约 0.977 | 1.000 | 当前最稳定 |
-| 小数据集微调后 test | 0.285 | 0.663 | 对该小集有提升 |
-| 新外部数据集 test | 0.011 | 0.092 | 泛化不足 |
+## English overview
 
-### DJI 量化交付
+This repository documents an internship project for detecting solar panels in UAV RGB imagery with YOLOv8-s and MMYOLO. It covers robust YOLO-to-COCO conversion, annotation validation, fixed-split and cross-domain evaluation, automated FP/FN review, and DJI quantization handoff preparation.
 
-根据 DJI AI 算力开放平台 YOLOv8 适配说明，量化交付通常需要：
+The strongest project baseline achieved approximately **0.977 mAP50-95** on its fixed test split. A later small-dataset fine-tune reached **0.285 mAP50-95** on its matching test split but only **0.011** on a new external test set, highlighting substantial domain shift. These values come from different splits and are intentionally not presented as a direct leaderboard.
 
-- `.pth` 模型权重
-- 500-1000 张量化标定图片
-- 类别名称
-- 输出框相关参数，如 `score_thr`、`nms_pre`、`iou_threshold`、`max_per_img`
-- 训练配置快照
-
-本项目整理的推荐参数见 [docs/dji_quantization_package.md](docs/dji_quantization_package.md)。
-
-### 不公开内容
-
-以下内容不上传 GitHub：
-
-- 模型权重：`*.pth`
-- 原始数据集图片和标签
-- 量化标定图片
-- DJI 内部或老师提供的文档
-- 本机绝对路径和私有日志
-
-### 致谢
-
-本项目基于 OpenMMLab 的 MMYOLO / MMDetection / MMEngine 生态完成。项目中的配置和脚本用于太阳能板检测任务适配、实验记录和工程交付整理。
-
----
-
-## English Version
-
-This project is an internship project for solar panel target detection in UAV aerial photography scenarios. The project is based on MMYOLO / YOLOv8 to complete dataset conversion, model training and fine-tuning, validation testing, and badcase analysis.
-
-> Note: This repository only publishes project code, configuration templates, and experimental reports. It does not include private datasets, model weights, quantization calibration images, or internal documents.
-
-### Project Objectives
-
-- Detect solar panel regions in aerial images using YOLOv8.
-- Convert Roboflow YOLOv8 format data to COCO format compatible with MMYOLO.
-- Evaluate and conduct small dataset adaptation experiments based on the existing YOLOv8-s detection model.
-- Record mAP, mAP50, mAP75, false positives, false negatives, and badcase analysis.
-- Organize the file checklist and parameters required for DJI developer platform quantization.
-
-### Repository Structure
-
-```text
-.
-├── configs/                 # MMYOLO configuration templates
-├── scripts/                 # Data conversion and badcase analysis scripts
-├── reports/                 # Experimental records and results analysis
-├── docs/                    # DJI quantization delivery documentation
-├── assets/                  # Reserved location for sample images, no private data stored
-├── requirements.txt
-└── README.md
-```
-
-### Environment
-
-This project experimental environment:
-
-```text
-Windows 10/11
-Python 3.8
-PyTorch 2.0.0
-TorchVision 0.15.0
-MMEngine 0.10.7
-MMDetection 3.3.0
-MMCV 2.0.0
-MMYOLO 0.6.0
-GPU: NVIDIA RTX 4070 Laptop GPU
-```
-
-### Data Format
-
-The original data is exported from Roboflow in YOLOv8 format:
-
-```text
-dataset/
-├── data.yaml
-├── train/
-│   ├── images/
-│   └── labels/
-├── valid/
-│   ├── images/
-│   └── labels/
-└── test/
-    ├── images/
-    └── labels/
-```
-
-Convert to COCO format using `scripts/yolo_to_coco.py`:
-
-```powershell
-python scripts/yolo_to_coco.py --root D:\path\to\dataset
-```
-
-Generated files:
-
-```text
-dataset/annotations/train_coco.json
-dataset/annotations/valid_coco.json
-dataset/annotations/test_coco.json
-```
-
-### Training Example
-
-Run in the MMYOLO root directory:
-
-```powershell
-conda run --live-stream -n dji-mmyolo python tools\train.py ^
-  configs\yolov8\dji_yolov8_s_solar_panel_finetune.py ^
-  --work-dir work_dirs\dji_yolov8_s_solar_panel_finetune
-```
-
-### Testing Example
-
-```powershell
-conda run --live-stream -n dji-mmyolo python tools\test.py ^
-  configs\yolov8\dji_yolov8_s_solar_panel_test.py ^
-  checkpoints\solar_colleague.pth ^
-  --work-dir work_dirs\test_solar_panel ^
-  --show-dir work_dirs\test_solar_panel\pred_vis
-```
-
-### Main Experimental Conclusions
-
-The current most stable main model is the solar panel detection model provided by colleagues, and achieves high accuracy on the fixed test set. Subsequent fine-tuning on small datasets can improve metrics on the corresponding small dataset, but generalization to new scenes is insufficient.
-
-Brief results:
-
-| Model/Test Set | mAP | mAP50 | Conclusion |
-| --- | ---: | ---: | --- |
-| Main model on fixed test set | ~0.977 | 1.000 | Currently most stable |
-| After fine-tuning on small dataset | 0.285 | 0.663 | Improvement on that small set |
-| New external dataset test | 0.011 | 0.092 | Insufficient generalization |
-
-### DJI Quantization Delivery
-
-According to the DJI AI Computing Open Platform YOLOv8 adaptation guide, quantization delivery typically requires:
-
-- `.pth` model weights
-- 500-1000 calibration images for quantization
-- Class names
-- Output box related parameters, such as `score_thr`, `nms_pre`, `iou_threshold`, `max_per_img`
-- Training configuration snapshot
-
-The recommended parameters organized in this project can be found in [docs/dji_quantization_package.md](docs/dji_quantization_package.md).
-
-### Non-public Content
-
-The following content is not uploaded to GitHub:
-
-- Model weights: `*.pth`
-- Original dataset images and labels
-- Quantization calibration images
-- DJI internal or instructor-provided documents
-- Local absolute paths and private logs
-
-### Acknowledgments
-
-This project is completed based on OpenMMLab's MMYOLO / MMDetection / MMEngine ecosystem. The configurations and scripts in this project are used for solar panel detection task adaptation, experimental record keeping, and engineering delivery organization.
+See [workflow](docs/workflow.md), [evaluation report](reports/model_evaluation_summary.md), [model card](docs/model_card.md), and [known limitations](#已知限制) for reproducibility boundaries.

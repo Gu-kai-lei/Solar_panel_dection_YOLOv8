@@ -1,0 +1,5 @@
+model_context,evaluation_split,map_50_95,map_50,map_75,comparison_note
+main_collaborative_baseline,fixed_test,0.977,1.000,0.989,Strongest stable project baseline
+small_dataset_finetune,matching_small_test,0.285,0.663,0.229,Adapted to its matching small dataset
+small_dataset_finetune,new_external_test,0.011,0.092,0.000,Severe domain shift
+small_dataset_finetune,new_external_valid,0.039,0.065,0.051,Severe domain shift

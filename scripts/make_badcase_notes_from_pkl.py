@@ -1,10 +1,15 @@
-"""Create a CSV template for visual badcase review from an MMYOLO pkl file."""
+"""Create a CSV template for visual badcase review from an MMYOLO pickle.
+
+Only load pickle files produced by a trusted local training/evaluation process.
+"""
 
 from __future__ import annotations
 
 import argparse
 import csv
 import pickle
+import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +24,25 @@ def to_list(value: Any) -> list:
     return list(value)
 
 
+_MISSING = object()
+
+
+def get_field(value: Any, name: str, default: Any = _MISSING) -> Any:
+    """Read a field from a dictionary, BaseDataElement, or simple object."""
+    if isinstance(value, Mapping) and name in value:
+        return value[name]
+    if hasattr(value, name):
+        return getattr(value, name)
+    getter = getattr(value, "get", None)
+    if callable(getter):
+        candidate = getter(name, _MISSING)
+        if candidate is not _MISSING:
+            return candidate
+    if default is not _MISSING:
+        return default
+    raise KeyError(f"Required field `{name}` is missing")
+
+
 def iou(a: list[float], b: list[float]) -> float:
     ax1, ay1, ax2, ay2 = a
     bx1, by1, bx2, by2 = b
@@ -31,12 +55,17 @@ def iou(a: list[float], b: list[float]) -> float:
     return inter / union if union > 0 else 0.0
 
 
-def analyze(sample: dict[str, Any], score_thr: float, iou_thr: float) -> dict[str, Any]:
-    preds = sample["pred_instances"]
-    gts = sample["gt_instances"]
-    pred_boxes = to_list(preds["bboxes"])
-    scores = to_list(preds["scores"])
-    gt_boxes = to_list(gts["bboxes"])
+def analyze(sample: Any, score_thr: float, iou_thr: float) -> dict[str, Any]:
+    preds = get_field(sample, "pred_instances")
+    gts = get_field(sample, "gt_instances")
+    pred_boxes = to_list(get_field(preds, "bboxes"))
+    scores = to_list(get_field(preds, "scores"))
+    gt_boxes = to_list(get_field(gts, "bboxes"))
+    if len(pred_boxes) != len(scores):
+        raise ValueError(
+            f"Prediction bboxes/scores length mismatch: "
+            f"{len(pred_boxes)} != {len(scores)}"
+        )
     pred_indices = sorted(
         [i for i, score in enumerate(scores) if score >= score_thr],
         key=lambda i: scores[i],
@@ -59,10 +88,11 @@ def analyze(sample: dict[str, Any], score_thr: float, iou_thr: float) -> dict[st
             fp_boxes.append((pred_boxes[pred_idx], scores[pred_idx], best_iou))
     fn = len(gt_boxes) - len(matched_gt)
     return {
-        "img_id": sample.get("img_id"),
-        "img_path": sample.get("img_path", ""),
+        "img_id": get_field(sample, "img_id", ""),
+        "img_path": get_field(sample, "img_path", ""),
         "gt_count": len(gt_boxes),
         "pred_count": len(pred_indices),
+        "matched_count": len(matched_gt),
         "fp_count": len(fp_boxes),
         "fn_count": fn,
         "max_fp_score": max([x[1] for x in fp_boxes], default=""),
@@ -72,7 +102,12 @@ def analyze(sample: dict[str, Any], score_thr: float, iou_thr: float) -> dict[st
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--pkl", required=True, type=Path)
+    parser.add_argument(
+        "--pkl",
+        required=True,
+        type=Path,
+        help="Trusted MMYOLO/MMDetection result pickle",
+    )
     parser.add_argument("--vis-dir", required=True)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--score-thr", type=float, default=0.0)
@@ -80,8 +115,21 @@ def main() -> None:
     parser.add_argument("--only-badcase", action="store_true")
     args = parser.parse_args()
 
+    if not 0.0 <= args.score_thr <= 1.0:
+        parser.error("--score-thr must be within [0, 1]")
+    if not 0.0 <= args.iou_thr <= 1.0:
+        parser.error("--iou-thr must be within [0, 1]")
+    if not args.pkl.is_file():
+        parser.error(f"pickle file not found: {args.pkl}")
+
+    print(
+        "WARNING: pickle can execute code; only load a trusted local result file.",
+        file=sys.stderr,
+    )
     with args.pkl.open("rb") as f:
         data = pickle.load(f)
+    if not isinstance(data, (list, tuple)):
+        raise TypeError("Expected the pickle root to be a list/tuple of samples")
 
     rows = []
     for sample in data:
@@ -101,6 +149,7 @@ def main() -> None:
             "img_path",
             "gt_count",
             "pred_count",
+            "matched_count",
             "fp_count",
             "fn_count",
             "max_fp_score",

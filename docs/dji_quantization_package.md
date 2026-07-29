@@ -2,6 +2,10 @@
 
 This project prepared a DJI quantization handoff package for a YOLOv8-s solar-panel detector.
 
+> This is a historical project record, not a guarantee of the platform's
+> current submission contract. Re-check the current DJI adaptation document
+> before preparing a new delivery.
+
 ## Recommended Form Settings
 
 For the current RGB solar-panel model:
