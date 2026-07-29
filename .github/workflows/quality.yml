@@ -22,6 +22,6 @@ jobs:
       - name: Compile Python sources
         run: python -m compileall -q configs scripts tests
       - name: Run tests
-        run: pytest -q
+        run: python -m pytest -q
       - name: Validate public JSON
         run: python -m json.tool configs/algorithm_params.json > /dev/null
